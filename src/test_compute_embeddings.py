@@ -1,11 +1,15 @@
 """Tests for compute_embeddings helpers.
 
-Covers the GPU-memory → batch-size heuristic.  The encode_narratives path
-itself requires a real model load + (optionally) CUDA, so it's exercised
-end-to-end via skol's bin/embed_treatments rather than unit-tested here.
+Covers the GPU-memory → batch-size heuristic, and the input type that
+encode_narratives hands the model (with SentenceTransformer mocked out).
 """
 
+import pytest
+
 from . import compute_embeddings
+
+SERIES_FIX_NOT_YET = pytest.mark.xfail(
+    strict=True, reason="encode_narratives still passes a Series")
 
 
 _GB = 1024 ** 3
@@ -63,3 +67,40 @@ class TestEmbeddingsComputerBatchSizeParam:
     def test_explicit_value_kept(self):
         ec = compute_embeddings.EmbeddingsComputer(idir="/tmp", batch_size=128)
         assert ec.batch_size == 128
+
+
+@SERIES_FIX_NOT_YET
+class TestEncodeNarrativesInput:
+    """sentence-transformers 5.x rejects a pandas Series ("Unsupported
+    input type: Series"); run() passes df.description.astype(str), so
+    encode_narratives must hand the model a plain list of str."""
+
+    def _encode(self, narratives, gpus=0):
+        from unittest import mock
+        import numpy
+        model = mock.MagicMock()
+        model.encode.side_effect = lambda n, **kw: numpy.zeros((len(n), 3))
+        model.encode_multi_process.side_effect = (
+            lambda n, pool, **kw: numpy.zeros((len(n), 3)))
+        with mock.patch.object(compute_embeddings, 'SentenceTransformer',
+                               return_value=model), \
+                mock.patch.object(compute_embeddings.torch.cuda,
+                                  'is_available', return_value=False), \
+                mock.patch.object(compute_embeddings.torch.cuda,
+                                  'device_count', return_value=gpus):
+            ec = compute_embeddings.EmbeddingsComputer(idir="/tmp")
+            out = ec.encode_narratives(narratives)
+        return model, out
+
+    def test_series_reaches_the_model_as_a_list(self):
+        import pandas
+        model, out = self._encode(pandas.Series(['a', 'b'], index=[7, 9]))
+        sent = model.encode.call_args.args[0]
+        assert type(sent) is list and sent == ['a', 'b']
+        assert len(out) == 2
+
+    def test_multi_gpu_path_gets_a_list_too(self):
+        import pandas
+        model, _ = self._encode(pandas.Series(['a', 'b']), gpus=2)
+        sent = model.encode_multi_process.call_args.args[0]
+        assert type(sent) is list and sent == ['a', 'b']
