@@ -4,12 +4,7 @@ Covers the GPU-memory → batch-size heuristic, and the input type that
 encode_narratives hands the model (with SentenceTransformer mocked out).
 """
 
-import pytest
-
 from . import compute_embeddings
-
-SERIES_FIX_NOT_YET = pytest.mark.xfail(
-    strict=True, reason="encode_narratives still passes a Series")
 
 
 _GB = 1024 ** 3
@@ -69,7 +64,6 @@ class TestEmbeddingsComputerBatchSizeParam:
         assert ec.batch_size == 128
 
 
-@SERIES_FIX_NOT_YET
 class TestEncodeNarrativesInput:
     """sentence-transformers 5.x rejects a pandas Series ("Unsupported
     input type: Series"); run() passes df.description.astype(str), so

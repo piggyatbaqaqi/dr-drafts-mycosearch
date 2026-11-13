@@ -9,7 +9,7 @@ Returns:
 """
 import sys
 sys.path.append('../skol')
-from typing import Iterable, Optional
+from typing import Iterable, List, Optional
 from glob import glob
 from sentence_transformers import SentenceTransformer
 import pandas
@@ -119,6 +119,8 @@ class EmbeddingsComputer:
         Returns:
             pandas.DataFrame: DataFrame with #narratives x #dims.
         """
+        # sentence-transformers 5.x rejects a pandas Series; hand it a list.
+        narratives: List[str] = list(N)
         # Initialize model
         model_kwargs: dict = {}
         if self.backend == "onnx":
@@ -150,11 +152,13 @@ class EmbeddingsComputer:
             print(f"Using {torch.cuda.device_count()} GPUs for multi-process encoding")
             tds = [f'cuda:{i}' for i in range(torch.cuda.device_count())]
             pool = transformer.start_multi_process_pool(target_devices=tds)
-            embs = transformer.encode_multi_process(N,
-                                                    pool,
-                                                    batch_size=1024,  # 128
-                                                    chunk_size=len(N)//1000 if len(N) > 1000 else None
-                                                    )
+            n = len(narratives)
+            embs = transformer.encode_multi_process(
+                narratives,
+                pool,
+                batch_size=1024,  # 128
+                chunk_size=n // 1000 if n > 1000 else None,
+            )
             transformer.stop_multi_process_pool(pool)
         else:
             # Single GPU or CPU - use device parameter as string
@@ -167,7 +171,7 @@ class EmbeddingsComputer:
             else:
                 batch_size = 32  # CPU default — keep modest
             print(f'  Encoding with batch_size={batch_size}')
-            embs = transformer.encode(N,
+            embs = transformer.encode(narratives,
                                       show_progress_bar=True,
                                       batch_size=batch_size,
                                       precision=self.precision,
