@@ -10,37 +10,41 @@ from . import compute_embeddings
 _GB = 1024 ** 3
 
 
+def _rec(memory: int) -> int:
+    return compute_embeddings.recommend_batch_size_from_gpu_memory(memory)
+
+
 class TestRecommendBatchSizeFromGpuMemory:
     """Tier table for choosing a default batch_size from total GPU memory."""
 
     def test_tiny_gpu_falls_back_to_64(self):
         # 4 GB devices (e.g. older laptops) — keep the pre-existing default.
-        assert compute_embeddings.recommend_batch_size_from_gpu_memory(4 * _GB) == 64
+        assert _rec(4 * _GB) == 64
 
     def test_8_gb_class(self):
-        assert compute_embeddings.recommend_batch_size_from_gpu_memory(8 * _GB) == 128
-        assert compute_embeddings.recommend_batch_size_from_gpu_memory(10 * _GB) == 128
+        assert _rec(8 * _GB) == 128
+        assert _rec(10 * _GB) == 128
 
     def test_16_gb_class(self):
-        assert compute_embeddings.recommend_batch_size_from_gpu_memory(16 * _GB) == 256
+        assert _rec(16 * _GB) == 256
 
     def test_24_gb_class(self):
         # The "dev box" tier — 3090 / 4090 / A5000.
-        assert compute_embeddings.recommend_batch_size_from_gpu_memory(24 * _GB) == 512
+        assert _rec(24 * _GB) == 512
 
     def test_40_gb_class(self):
         # A100-40 / A6000.
-        assert compute_embeddings.recommend_batch_size_from_gpu_memory(40 * _GB) == 1024
+        assert _rec(40 * _GB) == 1024
 
     def test_80_gb_class(self):
         # A100-80 / H100.
-        assert compute_embeddings.recommend_batch_size_from_gpu_memory(80 * _GB) == 2048
+        assert _rec(80 * _GB) == 2048
 
     def test_monotonic_non_decreasing(self):
         """A larger GPU never picks a smaller batch size than a smaller one."""
         prev = 0
         for gb in (1, 4, 6, 8, 12, 16, 20, 24, 28, 40, 44, 64, 80, 128):
-            val = compute_embeddings.recommend_batch_size_from_gpu_memory(gb * _GB)
+            val = _rec(gb * _GB)
             assert val >= prev, f"regression at {gb} GB: {val} < {prev}"
             prev = val
 
@@ -48,7 +52,7 @@ class TestRecommendBatchSizeFromGpuMemory:
         """Result is always a power of two — keeps SBERT happy and pairs
         nicely with most GPU warp sizes."""
         for gb in (1, 6, 8, 12, 16, 20, 24, 28, 40, 44, 64, 80, 128):
-            val = compute_embeddings.recommend_batch_size_from_gpu_memory(gb * _GB)
+            val = _rec(gb * _GB)
             assert val & (val - 1) == 0, f"{val} is not a power of two"
 
 
