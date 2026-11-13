@@ -9,16 +9,16 @@ Returns:
 """
 import sys
 sys.path.append('../skol')
-from typing import Iterable, List, Optional
-from glob import glob
-from sentence_transformers import SentenceTransformer
-import pandas
-import torch
-from . import data as DATA_CLASSES
-import pickle
-from argparse import ArgumentParser
+from typing import Iterable, List, Optional  # noqa: E402
+from glob import glob  # noqa: E402
+from sentence_transformers import SentenceTransformer  # noqa: E402
+import pandas  # noqa: E402
+import torch  # noqa: E402
+from . import data as DATA_CLASSES  # noqa: E402
+import pickle  # noqa: E402
+from argparse import ArgumentParser  # noqa: E402
 
-import redis
+import redis  # noqa: E402
 
 MODEL_NAME = 'all-mpnet-base-v2'
 DESCRIPTION_ATTR = {
@@ -33,7 +33,8 @@ def recommend_batch_size_from_gpu_memory(total_memory_bytes: int) -> int:
     Conservative enough to leave headroom for the model itself, the tokenizer's
     intermediate state, and other CUDA workloads sharing the device.  Tuned
     for paraphrase-MiniLM-class encoders (~400-dim) at ``max_seq_length=128``.
-    For larger models pass an explicit ``batch_size`` to ``EmbeddingsComputer``.
+    For larger models pass an explicit ``batch_size`` to
+    ``EmbeddingsComputer``.
 
     Args:
         total_memory_bytes: Total memory on the device (not free memory —
@@ -114,7 +115,8 @@ class EmbeddingsComputer:
         Model is set to all-mpnet-base-v2.
 
         Args:
-            N (List[str]): List of narratives to encode. Descriptions of CFPs/FOAs.
+            N (List[str]): List of narratives to encode. Descriptions of
+                CFPs/FOAs.
 
         Returns:
             pandas.DataFrame: DataFrame with #narratives x #dims.
@@ -149,7 +151,8 @@ class EmbeddingsComputer:
 
         # Check for multi-GPU setup
         if torch.cuda.device_count() > 1:
-            print(f"Using {torch.cuda.device_count()} GPUs for multi-process encoding")
+            print(f"Using {torch.cuda.device_count()} GPUs for "
+                  "multi-process encoding")
             tds = [f'cuda:{i}' for i in range(torch.cuda.device_count())]
             pool = transformer.start_multi_process_pool(target_devices=tds)
             n = len(narratives)
@@ -181,7 +184,6 @@ class EmbeddingsComputer:
         attnames = [f'F{i}' for i in range(ncols)]
         return pandas.DataFrame(embs, columns=attnames)
 
-
     def glob2objects(self, glob_pattern: str):
         """Convert globbed files to objects.
 
@@ -195,7 +197,8 @@ class EmbeddingsComputer:
         classes = [f.split('/')[-1].split('_')[0] for f in files]
         zset = zip(files, classes)
         print('zset', zset)
-        objs = [getattr(DATA_CLASSES, c)(f, DESCRIPTION_ATTR[c]) for f, c in zset]
+        objs = [getattr(DATA_CLASSES, c)(f, DESCRIPTION_ATTR[c])
+                for f, c in zset]
         print('obj', objs)
         return objs
 
@@ -210,7 +213,6 @@ class EmbeddingsComputer:
         """
         return pandas.concat([obj.get_descriptions() for obj in Objs],
                              ignore_index=True)
-
 
     def write_embeddings_to_redis(self):
         """Write embeddings to Redis using instance configuration.
@@ -229,7 +231,8 @@ class EmbeddingsComputer:
         # Configure TLS if using rediss:// URL
         if self.redis_url and self.redis_url.startswith('rediss://'):
             kwargs['ssl_ca_certs'] = '/etc/ssl/certs/ca-certificates.crt'
-            # Don't verify hostname (cert is for synoptickeyof.life but we connect to localhost)
+            # Don't verify hostname (cert is for synoptickeyof.life but we
+            # connect to localhost)
             kwargs['ssl_check_hostname'] = False
 
         r = redis.from_url(self.redis_url, **kwargs)
@@ -238,11 +241,13 @@ class EmbeddingsComputer:
         r.set(self.embedding_name, pickled_data)
         if self.redist_expire is not None and self.redist_expire > 0:
             r.expire(self.embedding_name, self.redist_expire)
-        print(f'Embeddings written to Redis (db={self.redis_db}) with key: {self.embedding_name}')
+        print(f'Embeddings written to Redis (db={self.redis_db}) '
+              f'with key: {self.embedding_name}')
 
     def write_embeddings_to_file(self):
-        """Write embeddings to local filesystem using instance configuration."""
-        output_file = self.pickle_file if self.pickle_file else f'{self.idir}/embeddings.pkl'
+        """Write embeddings to local filesystem per instance configuration."""
+        output_file = (self.pickle_file if self.pickle_file
+                       else f'{self.idir}/embeddings.pkl')
         self.result.to_pickle(output_file)
         print(f'Embeddings written to: {output_file}')
 
@@ -263,7 +268,8 @@ class EmbeddingsComputer:
         # Write to Redis if embedding name is specified
         if self.embedding_name:
             if not self.redis_url:
-                raise ValueError("redis_url must be provided when embedding_name is specified")
+                raise ValueError("redis_url must be provided when "
+                                 "embedding_name is specified")
             self.write_embeddings_to_redis()
         else:
             # Write to local filesystem
@@ -290,19 +296,22 @@ class EmbeddingsComputer:
 
 if __name__ == "__main__":
     parser = ArgumentParser(description='Compute embeddings for narratives')
-    parser.add_argument('idir', help='Index directory path containing pickled CFPs/FOAs')
+    parser.add_argument('idir',
+                        help='Index directory path containing pickled '
+                        'CFPs/FOAs')
     parser.add_argument('--pickle-file', default=None,
-                       help='Path to output pickle file (default: IDIR/embeddings.pkl)')
+                        help='Path to output pickle file '
+                        '(default: IDIR/embeddings.pkl)')
     parser.add_argument('--redis-url', default=None,
-                       help='Redis URL for storing embeddings')
+                        help='Redis URL for storing embeddings')
     parser.add_argument('--redis-username', default=None,
-                       help='Redis username')
+                        help='Redis username')
     parser.add_argument('--redis-password', default=None,
-                       help='Redis password')
+                        help='Redis password')
     parser.add_argument('--redis-db', type=int, default=0,
-                       help='Redis database number (default: 0)')
+                        help='Redis database number (default: 0)')
     parser.add_argument('--embedding-name', default=None,
-                       help='Name for embedding in Redis')
+                        help='Name for embedding in Redis')
     args = parser.parse_args()
 
     # Create EmbeddingsComputer instance and run
